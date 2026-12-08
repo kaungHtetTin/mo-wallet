@@ -224,11 +224,13 @@ final class Finance
     {
         [$where, $args] = self::where($filters);
         $joins = ' FROM transactions t LEFT JOIN businesses b ON b.id=t.business_id JOIN books a ON a.id=t.book_id LEFT JOIN books z ON z.id=t.to_book_id LEFT JOIN categories c ON c.id=t.category_id LEFT JOIN people p ON p.id=t.person_id';
-        $total = (int) DB::fetchValue('SELECT COUNT(*)' . $joins . ' WHERE ' . $where, $args);
+        $summary = DB::fetch("SELECT COUNT(*) count, COALESCE(SUM(CASE WHEN t.kind='income' THEN t.amount ELSE 0 END),0) income, COALESCE(SUM(CASE WHEN t.kind='expense' THEN t.amount ELSE 0 END),0) expense, COALESCE(SUM(CASE WHEN t.kind='transfer' THEN t.amount ELSE 0 END),0) transfer" . $joins . ' WHERE ' . $where, $args);
+        $total = (int) $summary['count'];
+        $totals = array_intersect_key($summary, array_flip(['income','expense','transfer']));
         $pages = max(1, (int) ceil($total / $limit)); $page = max(1, min($page, $pages));
         $offset = ($page - 1) * $limit;
         $rows = DB::fetchAll('SELECT t.*, b.name AS business_name, a.name AS book_name, z.name AS to_book_name, c.name AS category_name, p.name AS person_name' . $joins . ' WHERE ' . $where . " ORDER BY t.record_date DESC, t.id DESC LIMIT $limit OFFSET $offset", $args);
-        return compact('rows','total','page','pages');
+        return compact('rows','total','page','pages','totals');
     }
 
     public static function report(array $filters): array

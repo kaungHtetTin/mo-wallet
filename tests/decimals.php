@@ -32,6 +32,25 @@
     $filters = ['from' => $date, 'to' => $date, 'business_id' => (string) $business];
     $report = $finance::report($filters);
     check($report['totals']['income'] === '0.030' && $report['totals']['expense'] === '0.007' && $report['totals']['net'] === '0.023', 'Reports keep fractional income, expenses and net');
+    $listingFilters = ['from' => $date, 'to' => $date, 'book_id' => (string) $book];
+    $listing = $finance::transactions($listingFilters, 2, 1);
+    check(count($listing['rows']) === 1 && $listing['total'] === 4 && $listing['totals'] === ['income' => '0.030', 'expense' => '0.007', 'transfer' => '0.005'], 'Ledger totals preserve decimals across all filtered pages and count transfers once');
+    foreach ([
+        ['business_id' => (string) $business],
+        ['category_id' => (string) $sales],
+        ['kind' => 'income'],
+    ] as $filter) {
+        $totals = $finance::transactions(array_merge($listingFilters, $filter))['totals'];
+        check($totals['income'] === '0.030' && $totals['transfer'] === '0.000', 'Ledger totals respect business, category and type filters');
+    }
+    $destinationTotals = $finance::transactions(['book_id' => (string) $destination])['totals'];
+    check($destinationTotals === ['income' => '0.000', 'expense' => '0.000', 'transfer' => '0.005'], 'Destination book filter includes incoming transfer total');
+    foreach ([['q' => '__no_matching_totals__'], ['from' => '1900-01-01', 'to' => '1900-01-01']] as $filter) {
+        $totals = $finance::transactions(array_merge($listingFilters, $filter))['totals'];
+        check($money::sum($totals) === '0.000', 'Empty search and date filters show zero totals');
+    }
+    $totalsPage = request('transactions?book_id=' . $book);
+    check(str_contains($totalsPage['body'], 'transaction-totals') && str_contains($totalsPage['body'], '0.030 MMK') && str_contains($totalsPage['body'], '0.007 MMK') && str_contains($totalsPage['body'], '0.005 MMK'), 'Filtered ledger renders all three totals');
     $balances = array_column($finance::books(), 'balance', 'id');
     check($balances[$book] === '1.043' && $balances[$destination] === '0.005', 'Book balances and transfers keep fractions');
     $finance::saveTransaction(array_merge($income, ['amount' => '0.011']), $transaction);
